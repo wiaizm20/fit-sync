@@ -1,4 +1,4 @@
-/* Food search, barcodes and the food sheets. Searches go to USDA FoodData Central, barcodes to Open Food Facts first. */
+/* Food search, barcodes and the food sheets. Basic foods are USDA's lists, built into basic.json. Brands and barcodes come from Open Food Facts, then USDA. */
 const FKEY='fit-fdc-key',fdcKey=()=>{try{return localStorage.getItem(FKEY)||'DEMO_KEY'}catch{return'DEMO_KEY'}};
 const NV=['cal','p','c','f','fe','zn','vd'];
 // Database foods keep their amounts per 100 g in `per` and their serving sizes in `ms`, as [label, grams].
@@ -24,25 +24,55 @@ function offFood(x,code){
   const per={cal:a('energy-kcal')??mul(kj,1/4.184),p:a('proteins'),c:a('carbohydrates'),f:a('fat'),fe:mul(a('iron'),1e3),zn:mul(a('zinc'),1e3),vd:mul(a('vitamin-d'),1e6)};
   if(per.cal===null)return null;const g=num(x.serving_quantity),ms=[];
   if(g)ms.push([String(x.serving_size||`${trim(g)} g`).slice(0,50),g]);ms.push(['100 g',100],['1 g',1]);
-  const b=String(x.brands||'').split(',')[0].trim(),nm=x.product_name?.trim();
+  const b=String(x.brands||'').split(',')[0].trim(),nm=x.product_name?.replace(/\s+/g,' ').trim();
   return sized({id:'o'+code,n:((nm||'Unnamed product')+(b&&!nm?.toLowerCase().includes(b.toLowerCase())?`, ${b}`:'')).slice(0,90),per,ms,src:'Open Food Facts',code,part:[per.p,per.c,per.f].includes(null)},0);
 }
 async function getJ(url,ok404){
   const c=new AbortController(),t=setTimeout(()=>c.abort(),12000);
   try{const r=await fetch(url,{signal:c.signal});if(r.status===404&&ok404)return null;if(!r.ok)throw Object.assign(Error('http'),{status:r.status});return await r.json()}finally{clearTimeout(t)}
 }
-const why=e=>!navigator.onLine?'You are offline. Your saved foods still work.':e.status===429?'You have reached the free search limit for now. Add your own free key in Settings, under Food search, to raise it.':e.status===403?'Your search key was not accepted. Check it in Settings, under Food search.':'The food database did not answer. Try again in a minute.';
-const fdc=(q,types,n)=>getJ(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(fdcKey())}&query=${encodeURIComponent(q)}&pageSize=${n}&dataType=${encodeURIComponent(types)}`).then(r=>(r.foods||[]).map(fdcFood).filter(Boolean));
+const why=e=>!navigator.onLine?'You are offline. Basic foods and your saved foods still work.':e.status===429?'You have reached the free limit for now. Try again in a few minutes, or add your own free key in Settings, under Food search.':e.status===403?'Your search key was not accepted. Check it in Settings, under Food search.':'The food database did not answer. Try again in a minute, or scan the barcode instead.';
+const fdc=(q,n)=>getJ(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(fdcKey())}&query=${encodeURIComponent(q)}&pageSize=${n}&dataType=Branded`).then(r=>(r.foods||[]).map(fdcFood).filter(Boolean));
+const off=q=>getJ(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&action=process&json=1&page_size=30&sort_by=unique_scans_n&tagtype_0=countries&tag_contains_0=contains&tag_0=united-states&fields=code,product_name,brands,serving_size,serving_quantity,nutriments`).then(r=>(r.products||[]).map(x=>offFood(x,x.code)).filter(Boolean));
+
+// Basic foods: each row is [USDA id, name, [cal, p, c, f, iron, zinc, vitamin D] per 100 g, [[serving, grams]]], everyday foods first.
+let basics=null,basicP=null;
+const loadBasics=()=>basicP||=getJ('basic.json?1').then(r=>basics=r.map(x=>({x,w:words(x[1])}))).catch(e=>{basicP=null;throw e});
+const words=t=>t.toLowerCase().replace(/[^a-z0-9%]+/g,' ').trim().split(' ').map(w=>w.length>4&&w.endsWith('ies')?w.slice(0,-3)+'y':w.length>4&&/(oes|ches|shes|sses)$/.test(w)?w.slice(0,-2):w.length>3&&/[^s]s$/.test(w)?w.slice(0,-1):w);
+function basicFood([id,n,v,ms]){
+  return sized({id:'u'+id,n,per:Object.fromEntries(NV.map((k,i)=>[k,v[i]])),ms:[...ms.map(([l,g])=>[`${l} (${trim(g)} g)`,g]),['100 g',100],['1 g',1]],src:'USDA'},0);
+}
+// Every word must match the start of a word in the name. Plain versions of the food itself come before dishes made with it.
+const PLAIN=new Set(words('raw whole any kind not specified cooked boiled poached baked grilled roasted plain white regular fresh without sauce to as cooking method fat skin eaten'));
+const DISH=new Set(words('salad sandwich soup cake burrito split pudding milk dressing sauce roll chip pie bar juice pancake croquette patty wrap candied dried paper cracker bread flour oil glutinous ingredient teriyaki tartare malted creamed benedict powder substitute'));
+function findBasics(q,max=20){
+  const Q=words(q).filter(Boolean);if(!basics||!Q.length||q.length<2)return[];const r=[];
+  basics.forEach(({x,w},i)=>{
+    let s=0;const hit=new Set();
+    for(const a of Q){let k=w.indexOf(a),e=k>=0;if(!e)k=w.findIndex(y=>y.startsWith(a));if(k<0)return;hit.add(k);s+=Math.min(k,8)+(e?0:6)}
+    w.forEach((y,k)=>{if(!hit.has(k))s+=DISH.has(y)?7:PLAIN.has(y)?.3:2});
+    if(w[0]!==Q[0])s+=Q.includes(w[0])?1:3;
+    if(!hit.has(0)&&!x[1].slice(0,x[1].toLowerCase().indexOf(Q[0])).includes(','))s+=4;
+    if(i>5370)s+=3; // the older, more technical list
+    r.push([s,i,x]);
+  });
+  return r.sort((a,b)=>a[0]-b[0]||a[1]-b[1]).slice(0,max).map(z=>basicFood(z[2]));
+}
 const found={}; // searches already done, so repeating one is free
-async function findFoods(q){
-  return found[q]??=await Promise.all([fdc(q,'Foundation,SR Legacy,Survey (FNDDS)',15),fdc(q,'Branded',25)]).then(([basic,brand])=>{const seen=new Set();return{basic,brand:brand.filter(f=>{const k=f.n+Math.round(f.per.cal);return!seen.has(k)&&seen.add(k)})}});
+async function findBrands(q){
+  if(found[q])return found[q];
+  // USDA's shared key allows very few searches, so it only goes first when you have your own.
+  const from=[off,q=>fdc(q,25)];if(fdcKey()!=='DEMO_KEY')from.reverse();let err,got;
+  for(const f of from){try{const r=await f(q);got??=r;if(r.length){got=r;break}}catch(e){err??=e}}
+  if(!got?.length&&err)throw err;
+  const seen=new Set();return found[q]=got.filter(f=>{const k=f.n.toLowerCase()+Math.round(f.per.cal);return!seen.has(k)&&seen.add(k)});
 }
 const bare=c=>String(c||'').replace(/\D/g,'').replace(/^0+/,'');
 // Returns a food, or null when neither database has it.
 async function findCode(code){
   const own=[...(S.custom||[]),...(S.db||[])].find(f=>f.code&&bare(f.code)===bare(code));if(own)return own;let err;
   try{const r=await getJ(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,brands,serving_size,serving_quantity,nutriments`,1),f=r?.product&&offFood(r.product,code);if(f)return f}catch(e){err=e}
-  try{const f=(await fdc(code,'Branded',5)).find(f=>bare(f.code)===bare(code));if(f)return{...f,code}}catch(e){err=e}
+  try{const f=(await fdc(code,5)).find(f=>bare(f.code)===bare(code));if(f)return{...f,code}}catch(e){err=e}
   if(err)throw err;return null;
 }
 function keepFood(f){
@@ -55,22 +85,23 @@ let hits={};
 function foodSheet(m){
   stack={m:+m};
   sheet('Add to '+MEALS[m].toLowerCase(),`<div class="bd"><form id="ff" style="display:flex;gap:8px"><input id="fq" type="search" enterkeyhint="search" placeholder="Search foods" aria-label="Search foods" autocomplete="off">${btn('scan',ic('scan'),'btn alt','type="button" aria-label="Scan barcode" style="padding:10px 14px"')}</form><div id="fr"></div></div>`,1);
-  foodList('');$('#fq').oninput=e=>foodList(e.target.value);$('#ff').onsubmit=e=>{e.preventDefault();$('#fq').blur();searchDb()};
+  foodList('');loadBasics().then(()=>{const q=$('#fq')?.value;if(q&&!$('#fd .rows'))foodList(q)}).catch(()=>{});$('#fq').oninput=e=>foodList(e.target.value);$('#ff').onsubmit=e=>{e.preventDefault();$('#fq').blur();searchDb()};
 }
 const frow=f=>`<li><button class="row" data-a="pick" data-v="${esc(f.id)}"><span class="g"><b>${esc(f.n)}</b><small>${esc(f.s)}, ${n0(f.p)} g protein</small></span><span class="v">${n0(f.cal)}</span>${ic('plus')}</button></li>`;
 const allFoods=()=>[...(S.custom||[]),...(S.db||[]),...FOODS];
 const rowsOf=l=>`<ul class="rows">${l.map(frow).join('')}</ul>`;
 function foodList(q){
   q=q.trim().toLowerCase();const el=$('#fr'),mine=S.meals||[];hits={};
-  if(q){const r=allFoods().filter(f=>q.split(/\s+/).every(w=>f.n.toLowerCase().includes(w)));el.innerHTML=`${rowsOf(r)}<div id="fd">${btn('finddb',ic('search')+'Search the food database','btn full','style="margin-top:12px"')}</div>${btn('custom',ic('plus')+'Create a food','lnk')}`;return}
+  if(q){const r=allFoods().filter(f=>q.split(/\s+/).every(w=>f.n.toLowerCase().includes(w)));const have=new Set(r.map(f=>f.id)),b=findBasics(q).filter(f=>!have.has(f.id));hits=Object.fromEntries(b.map(f=>[f.id,f]));
+    el.innerHTML=`${r.length?rowsOf(r):''}<div id="fd">${btn('finddb',ic('search')+'Search brands','btn full','style="margin-top:12px"')}</div>${b.length?`<h3 style="margin:18px 0 4px">Basic foods</h3>${rowsOf(b)}<p class="sm" style="margin:10px 0">From USDA FoodData Central.</p>`:''}${btn('custom',ic('plus')+'Create a food','lnk')}`;return}
   const rec=S.recent.map(id=>allFoods().find(f=>f.id===id)).filter(Boolean);
   el.innerHTML=`${rec.length?`<h3 style="margin:18px 0 4px">Recent</h3>${rowsOf(rec.slice(0,8))}`:''}<h3 style="margin:18px 0 4px">Saved meals</h3><ul class="rows">${mine.map((s,i)=>{const z=sum(s.i);return`<li><button class="row" data-a="addmine" data-v="${i}"><span class="g"><b>${esc(s.n)}</b><small>Saved by you, ${n0(z.p)} g protein</small></span><span class="v">${n0(z.cal)}</span>${ic('plus')}</button></li>`}).join('')}${savedFor(S.p).filter(s=>s.m===stack.m||stack.m===2&&s.m===1||stack.m===1&&s.m===2).map(s=>{const z=sum(s.i.map(([id,x])=>mk(FOODS.find(f=>f.id===id),x,0)));return`<li><button class="row" data-a="addsaved" data-v="${SAVED.indexOf(s)}"><span class="g"><b>${s.n}</b><small>${s.i.length} items, ${n0(z.p)} g protein</small></span><span class="v">${n0(z.cal)}</span>${ic('plus')}</button></li>`}).join('')}</ul>${rec.length?'':`<h3 style="margin:18px 0 4px">Common foods</h3>${rowsOf(FOODS.filter(f=>fits(f.id,S.p)).slice(0,8))}`}${btn('custom',ic('plus')+'Create a food','lnk')}`;
 }
 async function searchDb(){
   const q=$('#fq')?.value.trim().toLowerCase(),el=$('#fd');if(!q||!el)return;
   el.innerHTML='<p class="sm" style="margin:16px 0" role="status">Searching...</p>';let h;
-  try{const r=await findFoods(q);hits=Object.fromEntries([...r.basic,...r.brand].map(f=>[f.id,f]));
-    h=r.basic.length+r.brand.length?`${r.basic.length?`<h3 style="margin:18px 0 4px">Basic foods</h3>${rowsOf(r.basic)}`:''}${r.brand.length?`<h3 style="margin:18px 0 4px">Brands</h3>${rowsOf(r.brand)}`:''}<p class="sm" style="margin:10px 0">From USDA FoodData Central.</p>`:'<p style="margin:16px 0">Nothing found. Try fewer words, or create the food from its label.</p>';
+  try{const r=await findBrands(q);Object.assign(hits,Object.fromEntries(r.map(f=>[f.id,f])));
+    h=r.length?`<h3 style="margin:18px 0 4px">Brands</h3>${rowsOf(r)}<p class="sm" style="margin:10px 0">From ${r[0].src==='USDA'?'USDA FoodData Central':'Open Food Facts'}. Check amounts against the label.</p>`:'<p style="margin:16px 0">No brands found. Try fewer words, scan the barcode, or create the food from its label.</p>';
   }catch(e){h=`<p class="err" style="margin:16px 0">${why(e)}</p>${btn('finddb','Try again','btn alt full')}`}
   if(el.isConnected)el.innerHTML=h;
 }
@@ -117,6 +148,6 @@ Object.assign(A,{
   scan(){scan(stack?.m??mealNow())},again(d){gotCode(d.c,+d.m)},
   custom(d){customSheet(stack?.m??mealNow(),d.c,$('#fq')?.value)},
   custom2(){const v=i=>Math.max(0,+$('#'+i).value||0),n=$('#cn').value.trim();if(!n||!v('cc')){$('#ce').hidden=false;$('#ce').textContent='Add a name and calories.';return}const f={id:'c'+uid(),n,s:$('#cs').value.trim()||'1 serving',cal:v('cc'),p:v('cp'),c:v('cb'),f:v('cf'),code:stack?.code,...Object.fromEntries(NUTS.map(([n])=>[n,$('#c'+n).value===''?null:v('c'+n)]))};(S.custom??=[]).unshift(f);save();amount(f)},
-  fkey(){const k=fdcKey();sheet('Food search',`<div class="bd"><p>Foods come from USDA FoodData Central, and barcodes from Open Food Facts first. Both are free. They get the words you search or the barcode number, and your internet address like any website. Your logs are never sent.</p><p style="margin-top:10px">Without your own key, USDA allows about 15 searches an hour and 25 a day from your internet connection. A free key raises that to about 500 an hour.</p><a class="btn alt full" style="margin-top:14px" href="https://fdc.nal.usda.gov/api-key-signup.html" target="_blank" rel="noopener">Get a free key from USDA</a><label for="fk">My key</label><input id="fk" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" value="${k==='DEMO_KEY'?'':esc(k)}" placeholder="Leave empty to use the shared one">${btn('fkey2','Save','btn full','style="margin-top:14px"')}<p class="sm" style="margin-top:14px">Open Food Facts data is under the Open Database License.</p></div>`)},
+  fkey(){const k=fdcKey();sheet('Food search',`<div class="bd"><p>More than 12,000 basic foods from USDA are built into the app, so searching them has no limit and works offline.</p><p style="margin-top:10px">Brands and barcodes are looked up online in Open Food Facts, then USDA. Both are free. They get the words you search or the barcode number, and your internet address like any website. Your logs are never sent.</p><p style="margin-top:10px">You can add your own free USDA key to search USDA’s brand list first. It allows about 1,000 lookups an hour.</p><a class="btn alt full" style="margin-top:14px" href="https://fdc.nal.usda.gov/api-key-signup.html" target="_blank" rel="noopener">Get a free key from USDA</a><label for="fk">My key</label><input id="fk" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" value="${k==='DEMO_KEY'?'':esc(k)}" placeholder="Optional">${btn('fkey2','Save','btn full','style="margin-top:14px"')}<p class="sm" style="margin-top:14px">Open Food Facts data is under the Open Database License.</p></div>`)},
   fkey2(){const k=$('#fk').value.trim();try{k?localStorage.setItem(FKEY,k):localStorage.removeItem(FKEY)}catch{}close();toast('Food search saved')}
 });
