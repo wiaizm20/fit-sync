@@ -379,8 +379,6 @@ const exBurn=(S,k)=>{const d=dayOf(S,k),w=watchEx(S,k);return Math.round((d.log|
 const actBurn=(S,k)=>{const d=dayOf(S,k);return Math.round((d.log||0)+(worn(d)?d.move:Math.max(d.move,estBurn(S,k))))};
 // Exercise compared with a normal day, for weight maths. A full day on the watch that moved less than usual counts below zero.
 const netEx=(S,k)=>{const d=dayOf(S,k);return worn(d)&&k<today()?(d.log||0)+d.move-S.plan.t.nm:exBurn(S,k)};
-// Resting calories used so far that day. Your body burns these whether you move or not, and the watch does not send them.
-const restBurn=(S,k)=>{const T=today(),n=new Date();return k>T?0:Math.round(S.plan.t.rest*(k===T?(n.getHours()*60+n.getMinutes())/1440:1))};
 // Puts synced days in place of what those days had, so syncing again never counts anything twice.
 function takeWatch(S,got,at=Date.now()){
   for(const k in got){const d=S.day[k]??=newDay();if(got[k].cal!==null)d.move=got[k].cal;if(got[k].steps!==null)d.steps=got[k].steps;d.at=at}
@@ -389,8 +387,8 @@ function takeWatch(S,got,at=Date.now()){
 const newDay=()=>({steps:0,move:0,water:0});
 // Average active calories on full days the watch was worn, from the last two weeks. Null under three such days.
 function watchAvg(day){const T=today(),l=[];for(let i=1;i<=14;i++){const d=day[add(T,-i)];if(d&&worn(d))l.push(d.move)}return l.length>2?{n:l.length,v:r10(l.reduce((a,b)=>a+b,0)/l.length)}:null}
-function dayBars(S,off=0){const w0=add(weekStart(today()),off*7),T=today();return Array.from({length:7},(_,i)=>{const k=add(w0,i);return{k,l:DN[dow(k)],eat:sum(items(S,k)).cal,burn:k>T?0:exBurn(S,k),act:k>T?0:actBurn(S,k),rest:started(S,k)||S.day[k]?.at?restBurn(S,k):0,food:items(S,k).length>0,g:started(S,k)?exGoal(S,k):0,ga:started(S,k)?moveGoal(S,k):0,ge:started(S,k)?dayT(S,k).cal:0,old:!started(S,k),plan:k>T,now:k===T}})}
-function weekBars(S,n=7,ahead=1){const w0=weekStart(today());return Array.from({length:n+ahead},(_,i)=>{const o=i-n+1,d=dayBars(S,o);const z=f=>d.reduce((a,x)=>a+x[f],0);return{k:d[0].k,l:short0(d[0].k),eat:z('eat'),burn:z('burn'),act:z('act'),rest:z('rest'),food:d.some(x=>x.food),old:d.every(x=>x.old),days:d,plan:o>0,now:o===0}})}
+function dayBars(S,off=0){const w0=add(weekStart(today()),off*7),T=today();return Array.from({length:7},(_,i)=>{const k=add(w0,i);return{k,l:DN[dow(k)],eat:sum(items(S,k)).cal,burn:k>T?0:exBurn(S,k),act:k>T?0:actBurn(S,k),food:items(S,k).length>0,g:started(S,k)?exGoal(S,k):0,ga:started(S,k)?moveGoal(S,k):0,ge:started(S,k)?dayT(S,k).cal:0,old:!started(S,k),plan:k>T,now:k===T}})}
+function weekBars(S,n=7,ahead=1){const w0=weekStart(today());return Array.from({length:n+ahead},(_,i)=>{const o=i-n+1,d=dayBars(S,o);const z=f=>d.reduce((a,x)=>a+x[f],0);return{k:d[0].k,l:short0(d[0].k),eat:z('eat'),burn:z('burn'),act:z('act'),food:d.some(x=>x.food),old:d.every(x=>x.old),days:d,plan:o>0,now:o===0}})}
 const short0=k=>pd(k).toLocaleDateString('en-US',{month:'numeric',day:'numeric'});
 // Projected weight along the way if the plan is followed.
 function path(p,t){const from=p.from||today(),M=model(p),n=Math.max(1,gap(from,p.goalDate)),o=[],st=Math.max(1,Math.round(n/12));for(let d=0;;d=Math.min(n,d+st)){o.push({k:add(from,d),y:M.at(t.cal,t.ex,d)});if(d>=n)break}return o}
