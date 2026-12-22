@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fit Sync test</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="Fit Sync">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17100e);--ink:light-dark(#231815,#f6ece8);--soft:light-dark(#f5efec,#271c19);--mute:light-dark(#6b5b55,#b9a69f);--red:#b93a26;--line:light-dark(#e4d9d4,#3b2c27)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,system-ui,sans-serif;padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+header{background:var(--red);color:#fff;padding:calc(20px + env(safe-area-inset-top)) 20px 24px}
+h1{font-size:20px;margin:0 0 14px}h2{font-size:20px;margin:0 0 10px}
+.big{font-size:60px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}
+section{padding:20px;border-bottom:8px solid var(--soft)}
+button,.btn{font:inherit;font-weight:600;min-height:50px;width:100%;border:0;border-radius:12px;background:var(--soft);color:var(--ink);display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:10px}
+.main{background:var(--red);color:#fff}header .main{background:#fff;color:#8f2a1a}
+.row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.row:first-of-type{border-top:0}
+.row b{font-variant-numeric:tabular-nums;white-space:nowrap}small,.mute{color:var(--mute);font-size:15px}
+.row button{width:auto;min-height:32px;margin:0;padding:0 12px;font-size:15px}
+label{display:block;font-size:15px;margin-top:10px}input,select,textarea{font:inherit;width:100%;min-height:46px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+#msg{margin:12px 0 0;font-weight:600}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;max-height:240px;overflow:auto}
+.track{height:12px;border-radius:6px;background:#8f2a1a;margin:14px 0 18px;overflow:hidden}.track i{display:block;height:100%;width:0;background:#fff}summary{min-height:44px;padding-top:10px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>Fit Sync test</h1>
+  <div class="big" id="burned">0</div>
+  <div id="of">active calories today</div>
+  <div class="track"><i id="bar"></i></div>
+  <a class="btn main" id="sync" href="shortcuts://run-shortcut?name=Fit%20Sync">Sync my watch</a>
+  <button class="main" id="paste" hidden>Paste my numbers</button>
+  <p id="msg" role="status"></p>
+</header>
+<section>
+  <h2>Today</h2>
+  <div id="facts"></div>
+</section>
+<section>
+  <h2>Setup</h2>
+  <p class="mute" id="mode"></p>
+  <label for="goal">Daily active calorie goal</label><input type="number" inputmode="numeric" min="0" id="goal">
+  <button id="copy">Copy the shortcut text</button>
+  <label for="box">If the paste button fails, paste here</label><textarea id="box" rows="2"></textarea>
+  <details><summary>Last text received</summary><pre id="raw"></pre></details>
+  <button id="clear">Clear this test</button>
+</section>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
