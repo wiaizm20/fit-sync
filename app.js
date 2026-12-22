@@ -20,7 +20,7 @@ function draw() {
   $('bar').style.width = g ? `${Math.min(100, cal / g * 100)}%` : 0;
   $('facts').replaceChildren(
     ...(g ? [row('Left to burn', num(Math.max(0, g - cal)))] : []),
-    row('Steps', d ? num(d.steps) : 'Not synced'),
+    row('Steps', d ? d.steps === null ? 'None found' : num(d.steps) : 'Not synced'),
     row('Last synced', d ? new Date(d.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Not yet'));
   $('mode').textContent = matchMedia('(display-mode: standalone)').matches || navigator.standalone
     ? 'Opened from your Home Screen.' : 'Opened in a browser. Add it to your Home Screen first.';
@@ -28,13 +28,18 @@ function draw() {
 // Each sync replaces today's numbers, so syncing again never counts anything twice.
 function receive(text) {
   $('raw').textContent = text;
+  $('got').hidden = true;
   try {
     const got = parse(text), k = dayKey(new Date()), was = state.days[k];
     state.days[k] = { ...got, at: Date.now() };
     save();
     say(!was ? 'Synced.' : Math.round(got.cal - was.cal) || got.steps !== was.steps ? 'Updated.' : 'Synced. Nothing has changed.');
     $('paste').hidden = true;
-  } catch (e) { say(e.message); }
+  } catch (e) {
+    say(e.message);
+    // Show only text from the shortcut, not whatever else was on the clipboard.
+    if (/FITSYNC/.test(text)) { $('got').textContent = `Received:\n${text}`; $('got').hidden = false; }
+  }
 }
 $('sync').onclick = () => { $('paste').hidden = false; say('When the shortcut finishes, come back here and tap Paste.'); };
 $('paste').onclick = async () => {
