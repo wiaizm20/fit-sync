@@ -23,7 +23,7 @@ function parse(text, now = new Date()) {
   if (at && dayKey(at) !== dayKey(now)) throw Error('Those numbers are from another day. Tap Sync again.');
   const cal = toNumber(after('calories')), steps = toNumber(after('steps'));
   if (cal === null && !at) throw Error('This is the blank text, not your numbers, so the shortcut did not finish. Run it in the Shortcuts app and look for an error or a Health permission question.');
-  if (cal === null) throw Error('The shortcut ran but found no calories from your watch today. In both Find Health Samples steps, change "Source is" to "Source contains" and type Watch.');
+  if (cal === null) throw Error('The shortcut ran, but it copied no calories for today. Open the Health app, search for Active Energy, and check that it shows a number for today.');
   // No one burns 15,000 in a day, so a total that big is in small calories, 1,000 to a food calorie.
   const unit = /kj/i.test(after('calories')) ? 1 / 4.184 : cal > 15000 ? 1 / 1000 : 1;
   return { cal: cal * unit, steps };
