@@ -14,26 +14,31 @@ function row(name, value) {
   return r;
 }
 function draw() {
-  const d = state.days[dayKey(new Date())], cal = d ? d.cal : 0, g = state.goal;
+  const d = state.days[dayKey(new Date())], cal = d ? d.cal || 0 : 0, g = state.goal;
   $('burned').textContent = num(cal);
   $('of').textContent = g ? `of ${num(g)} active calories today` : 'active calories today';
   $('bar').style.width = g ? `${Math.min(100, cal / g * 100)}%` : 0;
   $('facts').replaceChildren(
     ...(g ? [row('Left to burn', num(Math.max(0, g - cal)))] : []),
-    row('Steps', d ? d.steps === null ? 'None found' : num(d.steps) : 'Not synced'),
-    row('Last synced', d ? new Date(d.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Not yet'));
+    row('Steps', d && d.steps !== null ? num(d.steps) : 'No data yet'),
+    row('Last synced', state.at ? new Date(state.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Not yet'));
+  $('history').replaceChildren(...recentDays().slice(1).map(k => {
+    const h = state.days[k], name = new Date(`${k}T12:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    return row(name, h ? `${h.cal === null ? 'No' : num(h.cal)} cal, ${h.steps === null ? 'no' : num(h.steps)} steps` : 'No data');
+  }));
   $('mode').textContent = matchMedia('(display-mode: standalone)').matches || navigator.standalone
     ? 'Opened from your Home Screen.' : 'Opened in a browser. Add it to your Home Screen first.';
 }
-// Each sync replaces today's numbers, so syncing again never counts anything twice.
+// Each sync replaces the days it brings, so syncing again never counts anything twice.
 function receive(text) {
   $('raw').textContent = text;
   $('got').hidden = true;
   try {
-    const got = parse(text), k = dayKey(new Date()), was = state.days[k];
-    state.days[k] = { ...got, at: Date.now() };
+    const got = parse(text), n = Object.keys(got).length;
+    Object.assign(state.days, got);
+    state.at = Date.now();
     save();
-    say(!was ? 'Synced.' : Math.round(got.cal - was.cal) || got.steps !== was.steps ? 'Updated.' : 'Synced. Nothing has changed.');
+    say(`Synced ${n} ${n === 1 ? 'day' : 'days'}.${got[dayKey(new Date())] ? '' : ' There is no watch data for today yet.'}`);
     $('paste').hidden = true;
   } catch (e) {
     say(e.message);
