@@ -5,6 +5,7 @@
 @font-face{font-family:"Barlow Condensed";font-weight:600;src:url(fonts/barlow-condensed-latin-600-normal.woff2);font-display:swap}
 @font-face{font-family:"Barlow Condensed";font-weight:700;src:url(fonts/barlow-condensed-latin-700-normal.woff2);font-display:swap}
 :root{color-scheme:light dark;--brick:#b93a26;--brick2:#8f2918;--bg:light-dark(#fff,#171211);--sf:light-dark(#f6f1ee,#251d1b);--sf2:light-dark(#ebe2dd,#362a27);--ink:light-dark(#231815,#f8efeb);--mut:light-dark(#6c5a54,#bba8a1);--line:light-dark(#e2d7d1,#40322e);--acc:light-dark(#b93a26,#f0806a);--btn:#b93a26;--prot:light-dark(#c43c28,#e2604a);--carb:light-dark(#2a78d6,#3f8ae0);--fat:light-dark(#d99a00,#c08a10);--ok:light-dark(#1c6e4a,#6cc79b);--desk:light-dark(#e9dcd5,#0f0b0a)}
+:root{--in:light-dark(#b93a26,#f0806a);--out:light-dark(#2a78d6,#3f8ae0);--rest:light-dark(#b9d3f2,#254a73)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -125,3 +126,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:1
 .note .chips button{background:var(--bg)}
 
 @media(max-width:370px){#tabs button{font-size:12px}}
+/* calories in and out */
+.io{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}.io span{font-weight:600}.io .num{display:block;font-size:54px;line-height:1}.io small{display:block}
+.net{margin-top:12px}.key{display:inline-flex;align-items:center;gap:5px}.key i{width:11px;height:11px;border-radius:3px}.key i+i,.key i:nth-of-type(2){margin-left:7px}
+.cb i.b2{border-radius:0;margin-top:2px}.cb i.none{height:22px;border:2px dashed var(--line);border-bottom:0}.cb b{position:relative;z-index:3}.cb b.lo{font-weight:500;color:var(--mut);font-size:13px}
