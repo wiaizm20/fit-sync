@@ -1,5 +1,5 @@
 // Keeps a copy of the app so it opens without internet. Online, the newest version always wins.
-const C='fit-8',F=['./','style.css?8','data.js?8','logic.js?8','sync.js?8','ui.js?8','food.js?8','app.js?8','basic.json?1','icon-2.png','zxing/reader.js','zxing/zxing_reader.wasm',...[400,500,600,700].map(w=>`fonts/barlow-latin-${w}-normal.woff2`),...[600,700].map(w=>`fonts/oxanium-latin-${w}-normal.woff2`)];
+const C='fit-9',F=['./','style.css?9','data.js?9','logic.js?9','sync.js?9','ui.js?9','food.js?9','app.js?9','basic.json?1','icon-2.png','zxing/reader.js','zxing/zxing_reader.wasm',...[400,500,600,700].map(w=>`fonts/barlow-latin-${w}-normal.woff2`),...[600,700].map(w=>`fonts/oxanium-latin-${w}-normal.woff2`)];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(f=>new Request(f,{cache:'no-cache'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

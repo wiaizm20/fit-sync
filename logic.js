@@ -282,7 +282,7 @@ function buildWeek(p){
 const DEFAULT={goal:'lose',sex:'m',age:28,ht:70,wt:186,goalWt:172,pace:'steady',act:1.35,gear:'gym',lvl:'some',gymDays:[1,2,4,5],mins:60,avoid:[],focus:['chest'],look:'',lookNote:'',past:[],legs:'normal',cardio:['run','incline'],cardioDays:[1,3,6,0],runDays:2,runBase:2.5,diet:'any',units:'lb',adj:0};
 
 const fresh=p=>({v:1,p,plan:{t:targets(p),week:buildWeek(p)},food:{},wt:{},day:{},log:{},runs:[],recent:[],db:[],web:1});
-const mk=(f,q,m)=>({id:uid(),n:f.n,s:f.s,q,cal:f.cal,p:f.p,c:f.c,f:f.f,fe:f.fe??null,zn:f.zn??null,vd:f.vd??null,m});
+const mk=(f,q,m)=>({id:uid(),n:f.n,s:f.s,q,cal:f.cal,p:f.p,c:f.c,f:f.f,fe:f.fe??null,zn:f.zn??null,vd:f.vd??null,...(f.lo?.length?{lo:f.lo}:{}),m});
 const fits=(id,p)=>!(p.diet==='veg'&&MEATY.includes(id))&&!(p.diet==='vegan'&&(MEATY.includes(id)||DAIRY.includes(id)||id==='egg'));
 const savedFor=p=>SAVED.filter(s=>s.i.every(([id])=>fits(id,p)));
 
@@ -297,7 +297,7 @@ function nutRef(p){
 }
 // Totals for a day, with the names of foods that have no figure. Food logged before this existed is looked up by name.
 function nutDay(S,k){
-  const o={};for(const[n]of NUTS){let v=0;const un=[];for(const i of items(S,k)){const x=i[n]!==undefined?i[n]:FOODS.find(f=>f.n===i.n&&f.s===i.s)?.[n]??null;if(x===null)un.push(i.n);else v+=x*i.q}
+  const o={};for(const[n]of NUTS){let v=0;const un=[];for(const i of items(S,k)){const x=i[n]!==undefined?i[n]:FOODS.find(f=>f.n===i.n&&f.s===i.s)?.[n]??null;if(x===null)un.push(i.n);else{v+=x*i.q;if(i.lo?.includes(n))un.push(i.n)}}
     const t=S.day[k]?.vit;if(t){if(t[n]===null)un.push('your multivitamin');else v+=t[n]}o[n]={v,un:[...new Set(un)]}}
   return o;
 }

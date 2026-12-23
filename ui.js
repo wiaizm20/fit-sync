@@ -106,7 +106,7 @@ food(){
   return`<div class="field"><div class="top">${btn('fday',ic('l'),'icb','data-v="-1" aria-label="Previous day"')}<h2>${nice(k)}</h2>${btn('fday',ic('r'),'icb',`data-v="1" aria-label="Next day" ${k===today()?'disabled style="opacity:.35"':''}`)}</div>
   <div class="top" style="margin-top:14px;align-items:flex-end"><div><span class="num" style="font-size:46px;line-height:.9">${n0(Math.abs(left))}</span><small style="display:block;margin-top:4px">${left>=0?'calories left':'calories over'}</small></div><div style="text-align:right"><b>${n0(s.cal)} eaten</b><small style="display:block">of ${n0(t.cal)}</small></div></div>
   <div class="bar" style="background:var(--brick2);height:12px;margin-top:12px"><i style="width:${clamp(s.cal/t.cal*100,0,100)}%"></i></div>${left<=-50&&S.p.age>=18?btn('spread','Even it out over the week','btn dk full',`data-k="${k}" style="margin-top:14px"`):''}${t.cal<S.plan.t.cal?`<p style="margin-top:10px;font-size:15px">${n0(S.plan.t.cal-t.cal)} less than usual, to even out ${Object.keys(S.ovr[k].cut).map(x=>nice(x)).join(' and ')}.</p>`:''}</div>
-  <div class="sec" style="padding-bottom:18px">${macros(s,t,k)}<div class="two" style="margin-top:18px">${btn('addfood',ic('search')+'Search','btn',`data-v="${mealNow()}"`)}${btn('scan',ic('scan')+'Scan barcode','btn alt')}</div></div>
+  <div class="sec" style="padding-bottom:18px">${macros(s,t,k)}<div class="two" style="margin-top:18px">${btn('addfood',ic('search')+'Search','btn',`data-v="${mealNow()}"`)}${btn('scan',ic('scan')+'Scan barcode','btn alt')}</div>${btn('recipes',ic('food')+(S.draft?.i.length?'Recipes, 1 in progress':'My recipes'),'btn alt full','style="margin-top:12px"')}</div>
   ${hairCard(k)}
   ${MEALS.map((m,i)=>{const x=l.filter(f=>f.m===i),z=sum(x);return`<section class="meal"><div class="top"><h3>${m}</h3><span class="sm">${x.length?n0(z.cal)+' cal':''}</span></div><ul class="rows">${x.map(f=>`<li><button class="row" data-a="edit" data-v="${f.id}"><span class="g"><b>${esc(f.n)}</b><small>${trim(f.q,2)} × ${esc(f.s)}, ${n0(f.p*f.q)} g protein</small></span><span class="v">${n0(f.cal*f.q)}</span></button></li>`).join('')}</ul><div class="top">${btn('addfood',ic('plus')+'Add food','lnk',`data-v="${i}"`)}${x.length>1?btn('savemeal','Save as meal','lnk',`data-v="${i}"`):''}</div></section>`}).join('')}
   ${idea?`<div class="meal"><h3 style="margin-bottom:10px">Fits what you have left</h3><button class="tip" data-a="addsaved" data-v="${SAVED.indexOf(idea.m)}" data-m="${mealNow()}">${ic('food')}<span class="g"><b>${idea.m.n}</b><small>${n0(idea.x.cal)} calories, ${n0(idea.x.p)} g protein. Tap to add.</small></span></button></div>`:''}
@@ -251,7 +251,7 @@ function sheet(title,html,tall){
   $('#sheet').innerHTML=`<header><h2 id="sht">${esc(title)}</h2>${btn('close',ic('x'),'icb sf','aria-label="Close"')}</header>${html}`;
   $('#sheet').className='show'+(tall?' tall':'');$('#scrim').classList.add('show');$('#sheet .icb').focus({preventScroll:true});
 }
-const close=()=>{stopCam();$('#sheet').className='';$('#sheet').innerHTML='';$('#scrim').classList.remove('show');stack=null;lastFocus?.isConnected&&lastFocus.focus({preventScroll:true})};
+const close=()=>{stopCam();rx=null;$('#sheet').className='';$('#sheet').innerHTML='';$('#scrim').classList.remove('show');stack=null;lastFocus?.isConnected&&lastFocus.focus({preventScroll:true})};
 const day=k=>S.day[k]??=newDay();
 
 /* ---------- food sheets ---------- */
@@ -292,8 +292,8 @@ addfood(d){foodSheet(d.v)},
 edit(d){const o=items(S,fk()).find(i=>i.id===d.v);if(o)amount(o,o)},
 q(d){const z=stack.f.g1?10:.25;stack.q=Math.max(z,Math.round((stack.q+Math.sign(d.v)*z)/z)*z);$('#amq').value=trim(stack.q,2);stack.paint()},
 meal(d,el){stack.m=+d.v;[...el.parentNode.children].forEach(b=>b.setAttribute('aria-pressed',b===el))},
-put(){const{f,o,q,m}=stack,k=fk();change(o?'Saved':`Added ${f.n}`,()=>{if(o){const i=S.food[k].find(x=>x.id===o.id);i.q=q;i.m=m}else{(S.food[k]??=[]).push(mk(f,q,m));keepFood(f)}});close()},
-del(){const o=stack.o,k=fk();change(`Removed ${o.n}`,()=>{S.food[k]=S.food[k].filter(x=>x.id!==o.id)});close()},
+put(){const{f,o,q,m}=stack,k=fk();if(rx){if(o){o.f=f;o.q=q}else{S.draft.i.push({id:uid(),f:JSON.parse(JSON.stringify(f)),q});keepFood(f)}save();recipeSheet();return}change(o?'Saved':`Added ${f.n}`,()=>{if(o){const i=S.food[k].find(x=>x.id===o.id);i.q=q;i.m=m}else{(S.food[k]??=[]).push(mk(f,q,m));keepFood(f)}});close()},
+del(){const o=stack.o,k=fk();if(rx){S.draft.i=S.draft.i.filter(x=>x!==o);save();recipeSheet();return}change(`Removed ${o.n}`,()=>{S.food[k]=S.food[k].filter(x=>x.id!==o.id)});close()},
 addsaved(d){const s=SAVED[d.v],m=d.m!=null?+d.m:stack.m,k=fk();change(`Added ${s.n}`,()=>{(S.food[k]??=[]).push(...s.i.map(([id,q])=>mk(FOODS.find(f=>f.id===id),q,m)))});close()},
 addmine(d){const s=S.meals[d.v],m=stack.m,k=fk();change(`Added ${s.n}`,()=>{(S.food[k]??=[]).push(...s.i.map(i=>({...i,id:uid(),m})))});close()},
 savemeal(d){const l=items(S,fk()).filter(i=>i.m===+d.v);sheet('Save as a meal',`<div class="bd"><label for="mn">Name</label><input id="mn" maxlength="40" value="My ${MEALS[d.v].toLowerCase()}"><p class="sm" style="margin:10px 0 16px">${l.map(i=>esc(i.n)).join(', ')}</p>${btn('savemeal2','Save meal','btn full')}</div>`);stack={l}},
@@ -322,7 +322,7 @@ opt(d){const o=STEPS()[Q.i].f.find(x=>x.k===d.k),v=o.num?+d.v:d.v;if(o.multi){co
 goal(){close();const c=trend(S).slice(-1)[0];Q={i:0,p:{...S.p,adj:0,wt:c?Math.round(c.t*10)/10:S.p.wt},re:1};if(!hasTarget(Q.p)){setup();return}Q.i=Q.min=STEPS().findIndex(x=>x.target);setup()},
 back(){readNums();if(Q.i>(Q.min||0))Q.i--;else if(Q.re){Q=null;$('#setup').classList.remove('show');return}else{Q=null;$('#setup').classList.remove('show');welcome();return}setup()},
 next(){readNums();const st=STEPS()[Q.i],e=st.ok?.();if(e){Q.err=e;setup(1);return}Q.i++;setup()},
-start(d){const p=Q.p;if(!hasTarget(p)){p.goalWt=0;p.goalDate=''}const old=Q.re&&S;let s;{s=fresh(p);p.from=today();s.plan.t=targets(p);if(old){for(const k of ['food','wt','day','log','runs','recent','meals','custom','db','ovr','vit','synced','bk'])if(old[k]!==undefined)s[k]=old[k]}else{const t=testData();if(t.at)takeWatch(s,t.days,t.at)}dropMoves(s);if(!s.wt[today()])s.wt[today()]=Math.round(p.wt*10)/10}S=s;Q=null;ui={...ui,tab:'home'};commit();if(!old)toast(S.synced?'Your plan starts today. Your watch history is in Progress.':'Your plan starts today.')},
+start(d){const p=Q.p;if(!hasTarget(p)){p.goalWt=0;p.goalDate=''}const old=Q.re&&S;let s;{s=fresh(p);p.from=today();s.plan.t=targets(p);if(old){for(const k of ['food','wt','day','log','runs','recent','meals','custom','draft','db','ovr','vit','synced','bk'])if(old[k]!==undefined)s[k]=old[k]}else{const t=testData();if(t.at)takeWatch(s,t.days,t.at)}dropMoves(s);if(!s.wt[today()])s.wt[today()]=Math.round(p.wt*10)/10}S=s;Q=null;ui={...ui,tab:'home'};commit();if(!old)toast(S.synced?'Your plan starts today. Your watch history is in Progress.':'Your plan starts today.')},
 };
 
 /* ---------- setup interview ---------- */
@@ -484,7 +484,7 @@ document.addEventListener('change',e=>{if(e.target.id==='sl'){const x=Q?Q.p:stac
 document.addEventListener('input',e=>{if(Q&&/^s[gd]$/.test(e.target.id)){readNums();paintTarget()}const m=/^ed-(\w+)$/.exec(e.target.id);if(m&&P())refreshEd(m[1],e.target.value===''?'':setEd(P(),m[1],+e.target.value))});
 document.addEventListener('keydown',e=>{
   if(!$('#sheet').classList.contains('show'))return;
-  if(e.key==='Escape')close();
+  if(e.key==='Escape')A.close();
   if(e.key==='Tab'){const f=[...$('#sheet').querySelectorAll('button,input,select,textarea,summary')].filter(x=>!x.disabled);const a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}}
 });
 let rw;new ResizeObserver(()=>{const w=$('#app').clientWidth;if(w!==rw){rw=w;document.querySelectorAll('.chart').forEach(lineChart)}}).observe($('#app'));

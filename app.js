@@ -1,5 +1,5 @@
 /* Watch sync, moving days, backup and start up. */
-const VER=8,PEND='fit-sync-pending';
+const VER=9,PEND='fit-sync-pending';
 // Days synced with the first version of this app, which only tested the sync.
 function testData(){try{const s=JSON.parse(localStorage.getItem(TESTKEY))||{},days=s.days||{};return{days,at:Object.keys(days).length?s.at||Math.max(...Object.values(days).map(d=>d.at||0)):0}}catch{return{days:{},at:0}}}
 const testDays=()=>S?S.day:Object.fromEntries(Object.entries(testData().days).map(([k,d])=>[k,{move:d.cal||0}]));
@@ -33,7 +33,7 @@ function receive(text){
 function adopt(x){
   if(!x||x.v!==1||!x.p||!x.plan?.week||!x.plan.t||![x.food,x.wt,x.day,x.log].every(o=>o&&typeof o==='object')||!Array.isArray(x.runs))throw Error();
   const s={...fresh(x.p),plan:x.plan};
-  if(!x.sample)for(const k of['food','wt','day','log','runs','recent','meals','custom','db','ovr','vit','synced','bk'])if(x[k]!==undefined)s[k]=x[k];
+  if(!x.sample)for(const k of['food','wt','day','log','runs','recent','meals','custom','draft','db','ovr','vit','synced','bk'])if(x[k]!==undefined)s[k]=x[k];
   if(!x.web){s.runs=s.runs.filter(r=>r.src!=='watch');for(const k in s.day){const d=s.day[k];s.day[k]={...newDay(),water:d.water||0,...(d.vit?{vit:d.vit}:{}),...(d.log?(d.cd?{cd:1,ce:d.log}:{log:d.log}):{})}}
     const t=testData();if(t.at)takeWatch(s,t.days,t.at)}
   fixCardio(s);s.p.from||=today();s.plan.t=targets(s.p);return s;
