@@ -1,5 +1,5 @@
 /* Watch sync, moving days, backup and start up. */
-const VER=9,PEND='fit-sync-pending';
+const VER=10,PEND='fit-sync-pending';
 // Days synced with the first version of this app, which only tested the sync.
 function testData(){try{const s=JSON.parse(localStorage.getItem(TESTKEY))||{},days=s.days||{};return{days,at:Object.keys(days).length?s.at||Math.max(...Object.values(days).map(d=>d.at||0)):0}}catch{return{days:{},at:0}}}
 const testDays=()=>S?S.day:Object.fromEntries(Object.entries(testData().days).map(([k,d])=>[k,{move:d.cal||0}]));

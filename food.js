@@ -6,7 +6,15 @@ function sized(f,i){
   if(!f.per)return f;const[s,g]=f.ms[i]||f.ms[0],o={...f,mi:f.ms[i]?i:0,s,g1:s==='1 g'};
   NV.forEach(n=>{const v=f.per[n];o[n]=v==null?(n==='fe'||n==='zn'||n==='vd'?null:0):v*g/100});return o;
 }
-const OZ=ms=>ms.some(m=>/^1 oz/.test(m[0]))?[]:[['1 oz (28 g)',28.35]];
+// Weights every food with known grams can be measured in.
+const UNITS=[['1 lb',453.592],['1 oz',28.3495],['100 g',100],['1 g',1]],UNIT={'1 lb':'Pounds','1 oz':'Ounces','1 g':'Grams'};
+// Gives a food those choices if it lacks them: ones saved by an older version, and ones whose serving names its weight, like "4 oz (113 g)".
+function weighed(f){
+  if(f.rec)return f;
+  if(f.per){const own=f.ms.filter(([l])=>!UNITS.some(u=>u[0]===l)&&l!=='1 oz (28 g)'),ms=[...own,...UNITS],i=ms.findIndex(m=>m[0]===f.s);return sized({...f,ms},i<0?0:i)}
+  const m=/([\d.]+) ?g\b/i.exec(f.s),g=m?+m[1]:/^1 oz$/i.test(f.s)?28.3495:0;if(!(g>0))return f;
+  return sized({...f,per:Object.fromEntries(NV.map(n=>[n,f[n]==null?null:f[n]*100/g])),ms:[[f.s,g],...UNITS.filter(u=>u[0]!==f.s)]},0);
+}
 const tidy=s=>{s=String(s||'').replace(/\s+/g,' ').trim();return s===s.toUpperCase()?s.toLowerCase().replace(/(^|[\s(,-])\S/g,c=>c.toUpperCase()):s};
 const num=v=>v===null||v===undefined||v===''||!isFinite(+v)?null:Math.max(0,+v);
 function fdcFood(x){
@@ -16,7 +24,7 @@ function fdcFood(x){
   const ms=[],u=String(x.servingSizeUnit||'').toLowerCase(),g=num(x.servingSize);
   if(g&&/^(g|grm|ml|mlt|mc)$/.test(u)){const h=tidy(x.householdServingFullText);ms.push([`${h?h+' ':''}(${trim(g)} ${u[0]==='g'?'g':'ml'})`.replace(/^\((.*)\)$/,'$1'),g])}
   for(const m of x.foodMeasures||[]){const w=num(m.gramWeight),l=m.disseminationText;if(w&&l&&!/not specified/i.test(l)&&ms.length<8)ms.push([`${l} (${trim(w)} g)`,w])}
-  ms.push(...OZ(ms),['100 g',100],['1 g',1]);
+  ms.push(...UNITS);
   const b=tidy(x.brandName||x.brandOwner);
   return sized({id:'u'+x.fdcId,n:(tidy(x.description)+(b?`, ${b}`:'')).slice(0,90),per,ms,src:'USDA',code:x.gtinUpc||undefined,part:[per.p,per.c,per.f].includes(null)},0);
 }
@@ -24,7 +32,7 @@ function offFood(x,code){
   const n=x?.nutriments;if(!n)return null;const a=k=>num(n[k+'_100g']),kj=a('energy'),mul=(v,m)=>v===null?null:v*m;
   const per={cal:a('energy-kcal')??mul(kj,1/4.184),p:a('proteins'),c:a('carbohydrates'),f:a('fat'),fe:mul(a('iron'),1e3),zn:mul(a('zinc'),1e3),vd:mul(a('vitamin-d'),1e6)};
   if(per.cal===null)return null;const g=num(x.serving_quantity),ms=[];
-  if(g)ms.push([String(x.serving_size||`${trim(g)} g`).slice(0,50),g]);ms.push(...OZ(ms),['100 g',100],['1 g',1]);
+  if(g)ms.push([String(x.serving_size||`${trim(g)} g`).slice(0,50),g]);ms.push(...UNITS);
   const b=String(x.brands||'').split(',')[0].trim(),nm=x.product_name?.replace(/\s+/g,' ').trim();
   return sized({id:'o'+code,n:((nm||'Unnamed product')+(b&&!nm?.toLowerCase().includes(b.toLowerCase())?`, ${b}`:'')).slice(0,90),per,ms,src:'Open Food Facts',code,part:[per.p,per.c,per.f].includes(null)},0);
 }
@@ -41,7 +49,7 @@ let basics=null,basicP=null;
 const loadBasics=()=>basicP||=getJ('basic.json?1').then(r=>basics=r.map(x=>({x,w:words(x[1])}))).catch(e=>{basicP=null;throw e});
 const words=t=>t.toLowerCase().replace(/[^a-z0-9%]+/g,' ').trim().split(' ').map(w=>w.length>4&&w.endsWith('ies')?w.slice(0,-3)+'y':w.length>4&&/(oes|ches|shes|sses)$/.test(w)?w.slice(0,-2):w.length>3&&/[^s]s$/.test(w)?w.slice(0,-1):w);
 function basicFood([id,n,v,ms]){
-  return sized({id:'u'+id,n,per:Object.fromEntries(NV.map((k,i)=>[k,v[i]])),ms:[...ms.map(([l,g])=>[`${l} (${trim(g)} g)`,g]),...OZ(ms),['100 g',100],['1 g',1]],src:'USDA'},0);
+  return sized({id:'u'+id,n,per:Object.fromEntries(NV.map((k,i)=>[k,v[i]])),ms:[...ms.map(([l,g])=>[`${l} (${trim(g)} g)`,g]),...UNITS],src:'USDA'},0);
 }
 // Every word must match the start of a word in the name. Plain versions of the food itself come before dishes made with it.
 const PLAIN=new Set(words('raw whole any kind not specified cooked boiled poached baked grilled roasted plain white regular fresh without sauce to as cooking method fat skin eaten'));
@@ -78,7 +86,7 @@ async function findCode(code){
 }
 function keepFood(f){
   S.recent=[f.id,...S.recent.filter(x=>x!==f.id)].slice(0,12);
-  if(f.per&&!f.rec)S.db=[sized(f,f.g1?0:f.mi),...(S.db||[]).filter(x=>x.id!==f.id)].slice(0,200);
+  if(f.per&&f.src)S.db=[sized(f,f.g1?0:f.mi),...(S.db||[]).filter(x=>x.id!==f.id)].slice(0,200);
 }
 
 /* ---------- sheets ---------- */
@@ -89,6 +97,7 @@ function foodSheet(m){
   foodList('');loadBasics().then(()=>{const q=$('#fq')?.value;if(q&&!$('#fd .rows'))foodList(q)}).catch(()=>{});$('#fq').oninput=e=>foodList(e.target.value);$('#ff').onsubmit=e=>{e.preventDefault();$('#fq').blur();searchDb()};
 }
 const frow=f=>`<li><button class="row" data-a="pick" data-v="${esc(f.id)}"><span class="g"><b>${esc(f.n)}</b><small>${f.rec?'Recipe, ':''}${esc(f.s)}, ${n0(f.p)} g protein</small></span><span class="v">${n0(f.cal)}</span>${ic('plus')}</button></li>`;
+const howMuch=(q,s)=>UNIT[s]?`${trim(q,2)} ${s.slice(2)}`:`${trim(q,2)} × ${esc(s)}`;
 const allFoods=()=>[...(S.custom||[]).filter(f=>!rx||f.id!==S.draft?.id),...(S.db||[]),...FOODS];
 const rowsOf=l=>`<ul class="rows">${l.map(frow).join('')}</ul>`;
 function foodList(q){
@@ -109,9 +118,10 @@ async function searchDb(){
   if(el.isConnected)el.innerHTML=h;
 }
 function amount(f,o){ // o: existing log item, or null
+  if(!o||rx)f=weighed(f);
   stack={...stack,f,o,q:o?o.q:f.g1?100:1,m:o?o.m:stack?.m??mealNow()};
-  const paint=()=>{const{q,f}=stack;$('#am').innerHTML=`<div class="stats" style="margin:16px 0"><div><b class="num" style="font-size:46px">${n0(f.cal*q)}</b><span>calories</span></div><div style="font-size:15px;align-self:center">${n0(f.p*q)} g protein<br>${n0(f.c*q)} g carbs<br>${n0(f.f*q)} g fat</div></div>`;$('#aml').textContent=f.g1?'Grams':'Servings'};
-  sheet(f.n,`<div class="bd"><p class="sm">${f.src?`From ${esc(f.src)}. Check it against the label.${f.part?' Some of protein, carbs or fat was not listed and counts as 0.':''}`:`One serving is ${esc(f.s)}. Values are approximate.`}</p><div id="am"></div>${f.ms&&(!o||rx)?`<label for="ams">Serving size</label><select id="ams">${f.ms.map(([l],i)=>`<option value="${i}" ${i===f.mi?'selected':''}>${esc(l==='1 g'?'Grams':l)}</option>`).join('')}</select>`:''}<label for="amq" id="aml">Servings</label><div style="display:flex;gap:8px">${btn('q','−','btn alt','data-v="-1" aria-label="Less"')}<input id="amq" type="number" step="any" min="0" inputmode="decimal" value="${trim(stack.q,2)}" style="text-align:center">${btn('q','+','btn alt','data-v="1" aria-label="More"')}</div>${f.rec&&!o?`<details><summary>${f.rec.i.length} ${f.rec.i.length===1?'ingredient':'ingredients'}</summary><ul class="rows">${f.rec.i.map(x=>`<li class="row" style="min-height:44px;padding:6px 0"><span class="g"><b>${esc(x.f.n)}</b><small>${ingAmt(x)}</small></span><span class="v">${n0(x.f.cal*x.q)}</span></li>`).join('')}</ul>${rx?'':btn('editrec','Edit this recipe','lnk',`data-v="${esc(f.id)}"`)}</details>`:''}${rx?'':`<div class="lab">Meal</div><div class="seg">${MEALS.map((m,i)=>`<button data-a="meal" data-v="${i}" aria-pressed="${i===stack.m}" style="padding:0 4px">${m}</button>`).join('')}</div>`}<div style="margin-top:20px;display:grid;gap:10px">${btn('put',o?'Save':rx?'Add to recipe':'Add','btn full')}${o?btn('del',ic('bin')+'Remove','btn alt full'):''}</div></div>`);
+  const paint=()=>{const{q,f}=stack;$('#am').innerHTML=`<div class="stats" style="margin:16px 0"><div><b class="num" style="font-size:46px">${n0(f.cal*q)}</b><span>calories</span></div><div style="font-size:15px;align-self:center">${n0(f.p*q)} g protein<br>${n0(f.c*q)} g carbs<br>${n0(f.f*q)} g fat</div></div>`;$('#aml').textContent=UNIT[f.s]||'Servings'};
+  sheet(f.n,`<div class="bd"><p class="sm">${f.src?`From ${esc(f.src)}. Check it against the label.${f.part?' Some of protein, carbs or fat was not listed and counts as 0.':''}`:`One serving is ${esc(f.s)}. Values are approximate.`}</p><div id="am"></div>${f.ms&&(!o||rx)?`<label for="ams">Serving size</label><select id="ams">${f.ms.map(([l],i)=>`<option value="${i}" ${i===f.mi?'selected':''}>${esc(UNIT[l]||l)}</option>`).join('')}</select>`:''}<label for="amq" id="aml">Servings</label><div style="display:flex;gap:8px">${btn('q','−','btn alt','data-v="-1" aria-label="Less"')}<input id="amq" type="number" step="any" min="0" inputmode="decimal" value="${trim(stack.q,2)}" style="text-align:center">${btn('q','+','btn alt','data-v="1" aria-label="More"')}</div>${f.rec&&!o?`<details><summary>${f.rec.i.length} ${f.rec.i.length===1?'ingredient':'ingredients'}</summary><ul class="rows">${f.rec.i.map(x=>`<li class="row" style="min-height:44px;padding:6px 0"><span class="g"><b>${esc(x.f.n)}</b><small>${ingAmt(x)}</small></span><span class="v">${n0(x.f.cal*x.q)}</span></li>`).join('')}</ul>${rx?'':btn('editrec','Edit this recipe','lnk',`data-v="${esc(f.id)}"`)}</details>`:''}${rx?'':`<div class="lab">Meal</div><div class="seg">${MEALS.map((m,i)=>`<button data-a="meal" data-v="${i}" aria-pressed="${i===stack.m}" style="padding:0 4px">${m}</button>`).join('')}</div>`}<div style="margin-top:20px;display:grid;gap:10px">${btn('put',o?'Save':rx?'Add to recipe':'Add','btn full')}${o?btn('del',ic('bin')+'Remove','btn alt full'):''}</div></div>`);
   stack.paint=paint;paint();$('#amq').oninput=e=>{const v=+e.target.value;if(v>0){stack.q=Math.min(v,5000);paint()}};
   if($('#ams'))$('#ams').onchange=e=>{const a=stack.f;stack.f=sized(a,+e.target.value);if(a.g1!==stack.f.g1){stack.q=stack.f.g1?100:1;$('#amq').value=stack.q}paint()};
 }
@@ -124,7 +134,7 @@ function customSheet(m,code,name){
 // The one being built lives in S.draft, so it survives a scan, a search or closing the app. `rx` is set while its sheets are open.
 let rx=null;
 const recipes=()=>(S.custom||[]).filter(f=>f.rec);
-const ingAmt=x=>x.f.g1?`${trim(x.q)} g`:`${trim(x.q,2)} × ${esc(x.f.s)}`;
+const ingAmt=x=>howMuch(x.q,x.f.s);
 // Totals for one serving. `lo` names nutrients that some ingredient has no figure for, so the real amount may be higher.
 function recipeFood(d){
   const y=d.y>0?d.y:1,o={id:d.id,n:d.n.trim()||'My recipe',s:d.sn.trim()||'1 serving',lo:[],rec:{y,sn:d.sn,i:d.i}};
